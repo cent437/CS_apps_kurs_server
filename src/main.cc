@@ -1,5 +1,7 @@
-#include <iostream>
+#include "api.h"
+#include <cstdio>
 int main() {
-	std::cout << "hello world";
+	Server server(65001, 3);
+	
 	return 0;
 }
