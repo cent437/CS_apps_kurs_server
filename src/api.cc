@@ -13,7 +13,7 @@
 #include <sys/select.h>
 #include <sys/socket.h>
 #include <unistd.h>
-#define MAX_BUFFER 1024
+
 Server::Server(uint16_t port, uint16_t user_capacity) {
 	struct sockaddr_in *remote_ip =
 		(struct sockaddr_in *)malloc(sizeof(struct sockaddr_in));
@@ -24,10 +24,6 @@ Server::Server(uint16_t port, uint16_t user_capacity) {
 
 	if ((this->addr = (struct sockaddr_in *)malloc(
 			 sizeof(struct sockaddr_in))) == NULL) {
-		err(EXIT_FAILURE, "malloc");
-	}
-	if ((this->buffer = (int8_t *)malloc(sizeof(int8_t) * MAX_BUFFER)) ==
-		NULL) {
 		err(EXIT_FAILURE, "malloc");
 	}
 	if ((remote_ip = (struct sockaddr_in *)malloc(
@@ -56,6 +52,7 @@ Server::Server(uint16_t port, uint16_t user_capacity) {
 	}
 	listen(this->listen_sock, 10);
 	fd_set readfds;
+	Packet request = {0}, answer = {0};
 	printf("Server started\nPort: %u\n", port);
 	while (1) {
 		FD_ZERO(&readfds);
@@ -90,19 +87,22 @@ Server::Server(uint16_t port, uint16_t user_capacity) {
 		for (size_t i = 0; i < user_capacity; ++i) {
 			int sd = client_sockets[i];
 			if (sd > 0 && FD_ISSET(sd, &readfds)) {
-				int valread = read(sd, buffer, MAX_BUFFER - 1);
+				this->bytes_received = recv(sd, &request, sizeof(Packet), 0);
 				printf("Message from %s:%u -> %s\n", ip_str,
-					   ntohs(remote_ip->sin_port), buffer);
-				if (valread <= 0) {
+					   ntohs(remote_ip->sin_port), request.buffer);
+				if (this->bytes_received <= 0) {
 					close(sd);
 					client_sockets[i] = 0;
 				} else {
-					buffer[valread] = 0;
-					send(sd, buffer, valread, 0);
+					strcpy((char *)answer.buffer, "furry_yob");
+					answer.flag = ProtoFlags::MT_CONNECT;
+					this->bytes_sent = send(sd, &answer, sizeof(Packet), 0);
+					printf("bytes sent = %d\n", bytes_sent);
 				}
 			}
 		}
-		memset(buffer, 0, MAX_BUFFER);
+		memset(&request, 0, sizeof(Packet));
+		memset(&answer, 0, sizeof(Packet));
 	}
 	close(this->listen_sock);
 	free(this->addr);
