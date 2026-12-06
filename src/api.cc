@@ -13,8 +13,8 @@
 #include <sys/select.h>
 #include <sys/socket.h>
 #include <unistd.h>
+Server::Server(char *db_conf, uint16_t port, uint16_t user_capacity) {
 
-Server::Server(uint16_t port, uint16_t user_capacity) {
 	struct sockaddr_in *remote_ip =
 		(struct sockaddr_in *)malloc(sizeof(struct sockaddr_in));
 	char ip_str[INET_ADDRSTRLEN] = {0};
@@ -36,9 +36,9 @@ Server::Server(uint16_t port, uint16_t user_capacity) {
 	this->user_capacity = user_capacity;
 	int opt = 1;
 	socklen_t addr_len = sizeof(struct sockaddr_in);
-
-	if ((this->client_sockets = (int32_t *)malloc(
-			 sizeof(int32_t) * this->user_capacity)) == NULL) {
+	this->db = new Database(db_conf);
+	if ((this->client_sockets =
+			 (int32_t *)calloc(sizeof(int32_t), this->user_capacity)) == NULL) {
 		err(EXIT_FAILURE, "malloc");
 	}
 
@@ -87,17 +87,25 @@ Server::Server(uint16_t port, uint16_t user_capacity) {
 		for (size_t i = 0; i < user_capacity; ++i) {
 			int sd = client_sockets[i];
 			if (sd > 0 && FD_ISSET(sd, &readfds)) {
-				this->bytes_received = recv(sd, &request, sizeof(Packet), 0);
+				Packet response = {0};
+				Server::bytes_received = recv(sd, &request, sizeof(Packet), 0);
 				printf("Message from %s:%u -> %s\n", ip_str,
 					   ntohs(remote_ip->sin_port), request.buffer);
-				if (this->bytes_received <= 0) {
+				if (bytes_received <= 0) {
 					close(sd);
 					client_sockets[i] = 0;
 				} else {
-					strcpy((char *)answer.buffer, "furry_yob");
-					answer.flag = ProtoFlags::MT_CONNECT;
-					this->bytes_sent = send(sd, &answer, sizeof(Packet), 0);
-					printf("bytes sent = %d\n", bytes_sent);
+					switch (request.flag) {
+					case ProtoFlags::MT_SYNC:
+						this->db->SQL_DumpDB();
+						Server::SendPacket("local_db_dump.sql", sd);
+						break;
+					case ProtoFlags::MT_CONNECT:
+						strcpy((char *)response.buffer, "accept");
+						response.flag = ProtoFlags::MT_CONNECT;
+						SendPacket(&response, sd);
+						break;
+					}
 				}
 			}
 		}
@@ -107,4 +115,22 @@ Server::Server(uint16_t port, uint16_t user_capacity) {
 	close(this->listen_sock);
 	free(this->addr);
 	free(this->client_sockets);
+}
+void Server::SendPacket(const char *dumpname, int sock) {
+	int bytes_read = 0, bytes_sent = 0;
+	Packet response = {0};
+	FILE *f = fopen(dumpname, "r");
+	strcpy((char *)response.buffer, dumpname);
+	/* Отправка ответа на клиент. */
+	response.flag = ProtoFlags::MT_SYNC;
+	send(sock, &response, sizeof(Packet), 0);
+	/* Отправка дампа серверной БД на клиент. */
+	while ((bytes_read = fread(response.buffer, sizeof(char), 1024, f))) {
+		bytes_sent = send(sock, response.buffer, bytes_read, 0);
+		printf("bytes sent %d\n", bytes_sent);
+	}
+	fclose(f);
+}
+void Server::SendPacket(Packet *p, int sock) {
+	send(sock, p, sizeof(Packet), 0);
 }
