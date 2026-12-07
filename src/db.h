@@ -15,4 +15,5 @@ class Database {
 	std::map<std::string, std::string> &GetConfig();
 	void SQL_Query(const char *query);
 	void SQL_DumpDB();
+	char *Get_DumpPath();
 };

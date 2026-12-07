@@ -7,18 +7,34 @@
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
+#include <ctime>
 #include <endian.h>
 #include <err.h>
 #include <netinet/in.h>
-#include <string>
 #include <sys/select.h>
 #include <sys/socket.h>
 #include <unistd.h>
+class User {
+	size_t uid;
+	bool ins, upd, del;
+
+  public:
+	User(size_t uid, bool ins, bool upd, bool del) {
+		this->uid = uid;
+		this->ins = ins;
+		this->upd = upd;
+		this->del = del;
+	}
+	bool isInsert() { return this->ins; }
+
+	bool isUpdate() { return this->upd; }
+
+	bool isDelete() { return this->del; }
+};
+
+Database *Server::db;
 Server::Server(char *db_conf, uint16_t port, uint16_t user_capacity) {
 
-	struct sockaddr_in *remote_ip =
-		(struct sockaddr_in *)malloc(sizeof(struct sockaddr_in));
-	char ip_str[INET_ADDRSTRLEN] = {0};
 	if ((this->listen_sock = socket(AF_INET, SOCK_STREAM, 0)) == -1) {
 		err(EXIT_FAILURE, "socket");
 	}
@@ -27,34 +43,51 @@ Server::Server(char *db_conf, uint16_t port, uint16_t user_capacity) {
 			 sizeof(struct sockaddr_in))) == NULL) {
 		err(EXIT_FAILURE, "malloc");
 	}
-	if ((remote_ip = (struct sockaddr_in *)malloc(
-			 sizeof(struct sockaddr_in))) == NULL) {
-		err(EXIT_FAILURE, "malloc");
-	}
+
 	this->addr->sin_family = AF_INET;
 	this->addr->sin_addr.s_addr = INADDR_ANY;
 	this->addr->sin_port = htons(port);
 	this->user_capacity = user_capacity;
 	int opt = 1;
-	socklen_t addr_len = sizeof(struct sockaddr_in);
-	this->db = new Database(db_conf);
+
+	db = new Database(db_conf);
+	User *user = new User(123, true, true, true);
+
+	/* Выделение памяти под пул клиентских сокетов. */
 	if ((this->client_sockets =
 			 (int32_t *)calloc(sizeof(int32_t), this->user_capacity)) == NULL) {
 		err(EXIT_FAILURE, "malloc");
 	}
-
+	/* Установка параметров сокета. */
 	if (setsockopt(this->listen_sock, SOL_SOCKET, SO_REUSEADDR, &opt,
 				   sizeof(opt)) == -1) {
 		err(EXIT_FAILURE, "setsockopt");
 	}
+
+	/* Ассоциация сокета с IP-адресом и портом. */
 	if (bind(this->listen_sock, (struct sockaddr *)addr, sizeof(sockaddr_in)) ==
 		-1) {
 		err(EXIT_FAILURE, "bind");
 	}
 	listen(this->listen_sock, 10);
+
+	printf("Server started\nPort: %u\n", port);
+}
+
+void Server::Start() {
+	char ip_str[INET_ADDRSTRLEN] = {0};
+
+	/* Дескрипторы сокетов. */
 	fd_set readfds;
 	Packet request = {0}, answer = {0};
-	printf("Server started\nPort: %u\n", port);
+
+	/* Структура IP-адреса подключенного клиента. */
+	struct sockaddr_in *remote_ip = NULL;
+	socklen_t addr_len = sizeof(struct sockaddr_in);
+	if ((remote_ip = (struct sockaddr_in *)malloc(
+			 sizeof(struct sockaddr_in))) == NULL) {
+		err(EXIT_FAILURE, "malloc");
+	}
 	while (1) {
 		FD_ZERO(&readfds);
 		FD_SET(this->listen_sock, &readfds);
@@ -85,7 +118,7 @@ Server::Server(char *db_conf, uint16_t port, uint16_t user_capacity) {
 				}
 			}
 		}
-		char namebuff[255] = {0};
+
 		for (size_t i = 0; i < user_capacity; ++i) {
 			int sd = client_sockets[i];
 			if (sd > 0 && FD_ISSET(sd, &readfds)) {
@@ -97,22 +130,7 @@ Server::Server(char *db_conf, uint16_t port, uint16_t user_capacity) {
 					close(sd);
 					client_sockets[i] = 0;
 				} else {
-					switch (request.flag) {
-					case ProtoFlags::MT_SYNC:
-						this->db->SQL_DumpDB();
-						sprintf(namebuff, "%s_dump.sql",
-								this->db->GetConfig()["Database"].c_str());
-						Server::SendPacket(namebuff, sd);
-						break;
-					case ProtoFlags::MT_CONNECT:
-						strcpy((char *)response.buffer, "accept");
-						response.flag = ProtoFlags::MT_CONNECT;
-						SendPacket(&response, sd);
-						break;
-					case ProtoFlags::MT_PUSH:
-						FetchDB(request.buffer, sd);
-						break;
-					}
+					HandlePacket(&request, sd);
 				}
 			}
 		}
@@ -123,6 +141,30 @@ Server::Server(char *db_conf, uint16_t port, uint16_t user_capacity) {
 	free(this->addr);
 	free(this->client_sockets);
 }
+
+void Server::HandlePacket(Packet *p, int sock) {
+
+	char time_str[64] = {0};
+	char namebuff[255] = {0};
+	Packet response = {0};
+	/* Парсинг полученного запроса. */
+	switch (p->flag) {
+	case ProtoFlags::MT_SYNC:
+
+		db->SQL_DumpDB();
+		Server::SendPacket(db->Get_DumpPath(), sock);
+		break;
+	case ProtoFlags::MT_CONNECT:
+		strcpy((char *)response.buffer, "accept");
+		response.flag = ProtoFlags::MT_CONNECT;
+		SendPacket(&response, sock);
+		break;
+	case ProtoFlags::MT_PUSH:
+		FetchDB(p->buffer, sock);
+		break;
+	}
+}
+
 void Server::SendPacket(const char *dumpname, int sock) {
 	int bytes_read = 0, bytes_sent = 0;
 	Packet response = {0};
@@ -154,7 +196,21 @@ void Server::FetchDB(const char *delta_file, int sock) {
 				recv(sock, buffer, sizeof(buffer), MSG_DONTWAIT)) != -1) {
 
 		fwrite(buffer, sizeof(char), bytes_received, delta);
+		usleep(400);
 	}
 	fflush(delta);
 	fclose(delta);
+	memset(buffer, 0, sizeof(buffer));
+	delta = fopen(delta_file, "r");
+	while (fscanf(delta, "%1023[^;];", buffer) != EOF) {
+		try {
+			Server::db->SQL_Query(buffer);
+			printf("%s\n", buffer);
+		} catch (const char *ex) {
+			printf("[ERROR] %s\n", ex);
+		}
+		fflush(stdout);
+	}
+	fclose(delta);
+	memset(buffer, 0, sizeof(buffer));
 }
