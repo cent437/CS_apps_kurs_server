@@ -1,6 +1,7 @@
 #include "api.h"
 #include <arpa/inet.h>
 #include <asm-generic/socket.h>
+#include <bits/types/struct_timeval.h>
 #include <cstddef>
 #include <cstdint>
 #include <cstdio>
@@ -84,6 +85,7 @@ Server::Server(char *db_conf, uint16_t port, uint16_t user_capacity) {
 				}
 			}
 		}
+		char namebuff[255] = {0};
 		for (size_t i = 0; i < user_capacity; ++i) {
 			int sd = client_sockets[i];
 			if (sd > 0 && FD_ISSET(sd, &readfds)) {
@@ -98,12 +100,17 @@ Server::Server(char *db_conf, uint16_t port, uint16_t user_capacity) {
 					switch (request.flag) {
 					case ProtoFlags::MT_SYNC:
 						this->db->SQL_DumpDB();
-						Server::SendPacket("local_db_dump.sql", sd);
+						sprintf(namebuff, "%s_dump.sql",
+								this->db->GetConfig()["Database"].c_str());
+						Server::SendPacket(namebuff, sd);
 						break;
 					case ProtoFlags::MT_CONNECT:
 						strcpy((char *)response.buffer, "accept");
 						response.flag = ProtoFlags::MT_CONNECT;
 						SendPacket(&response, sd);
+						break;
+					case ProtoFlags::MT_PUSH:
+						FetchDB(request.buffer, sd);
 						break;
 					}
 				}
@@ -120,6 +127,10 @@ void Server::SendPacket(const char *dumpname, int sock) {
 	int bytes_read = 0, bytes_sent = 0;
 	Packet response = {0};
 	FILE *f = fopen(dumpname, "r");
+	if (f == NULL) {
+		perror("fopen");
+		return;
+	}
 	strcpy((char *)response.buffer, dumpname);
 	/* Отправка ответа на клиент. */
 	response.flag = ProtoFlags::MT_SYNC;
@@ -133,4 +144,17 @@ void Server::SendPacket(const char *dumpname, int sock) {
 }
 void Server::SendPacket(Packet *p, int sock) {
 	send(sock, p, sizeof(Packet), 0);
+}
+void Server::FetchDB(const char *delta_file, int sock) {
+	char buffer[1024] = {0};
+
+	int bytes_received;
+	FILE *delta = fopen(delta_file, "w+");
+	while ((bytes_received =
+				recv(sock, buffer, sizeof(buffer), MSG_DONTWAIT)) != -1) {
+
+		fwrite(buffer, sizeof(char), bytes_received, delta);
+	}
+	fflush(delta);
+	fclose(delta);
 }

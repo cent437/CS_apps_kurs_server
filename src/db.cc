@@ -6,8 +6,14 @@
 #include <err.h>
 #include <exception>
 #include <iostream>
+#include <map>
 #include <mysql/mysql.h>
 #include <vector>
+
+std::map<std::string, std::string>& Database::GetConfig() {
+	return this->config;
+}
+
 Database::Database(const char *config) {
 	FILE *file_config;
 	std::vector<std::string> v;
@@ -61,3 +67,4 @@ void Database::SQL_DumpDB() {
 			config["Database"].c_str());
 	std::system(cmd);
 }
+
