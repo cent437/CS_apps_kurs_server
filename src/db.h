@@ -12,6 +12,7 @@ class Database {
 	Database(const char *config);
 	~Database();
 
+	std::map<std::string, std::string> &GetConfig();
 	void SQL_Query(const char *query);
 	void SQL_DumpDB();
 };

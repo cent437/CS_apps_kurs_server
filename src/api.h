@@ -25,7 +25,7 @@ class Server {
 	static void SendPacket(const char *dumpname, int sock);
 
 	/* Получение истории изменений на клиентской БД. */
-	static void FetchDB();
+	static void FetchDB(const char *delta_file, int sock);
 
   private:
 	struct sockaddr_in *addr = nullptr;
