@@ -26,10 +26,12 @@ class Server {
 	static void SendPacket(const char *dumpname, int sock);
 	/* Обработка полученного пакета. */
 	static void HandlePacket(Packet *p, int sock);
+	static void HandleException(char *ex);
 	/* Получение истории изменений на клиентской БД. */
 	static void FetchDB(const char *delta_file, int sock);
 
   private:
+	static char db_conf[256];
 	struct sockaddr_in *addr = nullptr;
 	static Database *db;
 	int8_t *buffer = nullptr;

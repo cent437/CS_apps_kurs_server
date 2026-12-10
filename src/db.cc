@@ -9,14 +9,11 @@
 #include <map>
 #include <mysql/mysql.h>
 #include <vector>
-class User {
-	char *username;
-};
 std::map<std::string, std::string>& Database::GetConfig() {
 	return this->config;
 }
 
-Database::Database(const char *config) {
+Database::Database(const char *config, char *username, char *passwd) {
 	FILE *file_config;
 	std::vector<std::string> v;
 	if ((file_config = fopen(config, "r")) == NULL) {
@@ -39,13 +36,13 @@ Database::Database(const char *config) {
 		perror("mysql_init");
 		exit(EXIT_FAILURE);
 	}
-	if (mysql_real_connect(
-			connector, this->config["Server"].c_str(),
-			this->config["Uid"].c_str(), this->config["Pwd"].c_str(),
-			this->config["Database"].c_str(),
-			atoi(this->config["Port"].c_str()), nullptr, 0) == nullptr) {
+	if (mysql_real_connect(connector, this->config["Server"].c_str(), username,
+						   passwd, this->config["Database"].c_str(),
+						   atoi(this->config["Port"].c_str()), nullptr,
+						   0) == nullptr) {
 		perror("mysql_real_connect");
-		exit(EXIT_FAILURE);
+
+		throw mysql_error(this->connector);
 	}
 	std::cout << "Successfully connected to the SQL server\n";
 }
@@ -56,7 +53,8 @@ void Database::SQL_Query(const char *query) {
 		throw mysql_error(this->connector);
 	}
 }
-char *Database::Get_DumpPath() { return this->dump_path; }
+char *Database::Get_DB_Dump() { return this->dump_path; }
+char *Database::Get_Users_Dump() { return this->users_path; }
 void get_formatted_time(char *time_str) {
 
 	time_t now = time(NULL);
@@ -69,11 +67,9 @@ void Database::SQL_DumpDB() {
 	char time_str[64] = {0};
 	get_formatted_time(time_str);
 	sprintf(this->dump_path, "%s_%s.sql", config["Database"].c_str(), time_str);
-	sprintf((char *)cmd,
-			"mariadb-dump --single-transaction --routines --triggers "
-			"--databases -h %s -u "
-			"%s -p\"%s\" %s"
-			" > ./%s",
+	sprintf(this->users_path, "%s_users_%s.sql", config["Database"].c_str(),
+			time_str);
+	sprintf((char *)cmd, "./dump_db.sh %s %s %s %s > %s",
 			config["Server"].c_str(), config["Uid"].c_str(),
 			config["Pwd"].c_str(), config["Database"].c_str(), this->dump_path);
 	std::system(cmd);

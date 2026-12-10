@@ -14,25 +14,9 @@
 #include <sys/select.h>
 #include <sys/socket.h>
 #include <unistd.h>
-class User {
-	size_t uid;
-	bool ins, upd, del;
-
-  public:
-	User(size_t uid, bool ins, bool upd, bool del) {
-		this->uid = uid;
-		this->ins = ins;
-		this->upd = upd;
-		this->del = del;
-	}
-	bool isInsert() { return this->ins; }
-
-	bool isUpdate() { return this->upd; }
-
-	bool isDelete() { return this->del; }
-};
 
 Database *Server::db;
+char Server::db_conf[256] = {0};
 Server::Server(char *db_conf, uint16_t port, uint16_t user_capacity) {
 
 	if ((this->listen_sock = socket(AF_INET, SOCK_STREAM, 0)) == -1) {
@@ -49,10 +33,7 @@ Server::Server(char *db_conf, uint16_t port, uint16_t user_capacity) {
 	this->addr->sin_port = htons(port);
 	this->user_capacity = user_capacity;
 	int opt = 1;
-
-	db = new Database(db_conf);
-	User *user = new User(123, true, true, true);
-
+	strcpy(this->db_conf, db_conf);
 	/* Выделение памяти под пул клиентских сокетов. */
 	if ((this->client_sockets =
 			 (int32_t *)calloc(sizeof(int32_t), this->user_capacity)) == NULL) {
@@ -141,31 +122,61 @@ void Server::Start() {
 	free(this->addr);
 	free(this->client_sockets);
 }
-
+void Server::HandleException(char *ex) {}
 void Server::HandlePacket(Packet *p, int sock) {
 
 	char time_str[64] = {0};
 	char namebuff[255] = {0};
 	Packet response = {0};
+
 	/* Парсинг полученного запроса. */
 	switch (p->flag) {
 	case ProtoFlags::MT_SYNC:
 
 		db->SQL_DumpDB();
-		Server::SendPacket(db->Get_DumpPath(), sock);
+		Server::SendPacket(db->Get_DB_Dump(), sock);
 		break;
 	case ProtoFlags::MT_CONNECT:
+		char *username, *passwd;
+		username = strtok(p->buffer, "|");
+		passwd = strtok(NULL, "|");
+		try {
+			db = new Database(db_conf, username, passwd);
+		} catch (const char *ex) {
+			strcpy((char *)response.buffer, ex);
+			response.flag = ProtoFlags::MT_REFUSE;
+			SendPacket(&response, sock);
+			delete db;
+			break;
+		} catch (char *ex) {
+			strcpy((char *)response.buffer, ex);
+			response.flag = ProtoFlags::MT_REFUSE;
+			SendPacket(&response, sock);
+			delete db;
+			break;
+		}
+
 		strcpy((char *)response.buffer, "accept");
 		response.flag = ProtoFlags::MT_CONNECT;
 		SendPacket(&response, sock);
 		break;
 	case ProtoFlags::MT_PUSH:
-		FetchDB(p->buffer, sock);
+		try {
+			FetchDB(p->buffer, sock);
+		} catch (const char *ex) {
+			strcpy((char *)response.buffer, ex);
+			response.flag = ProtoFlags::MT_REFUSE;
+			SendPacket(&response, sock);
+			delete db;
+			break;
+		}
+
 		break;
 	}
 }
 
 void Server::SendPacket(const char *dumpname, int sock) {
+	printf("SEND: \t%s\n", dumpname);
 	int bytes_read = 0, bytes_sent = 0;
 	Packet response = {0};
 	FILE *f = fopen(dumpname, "r");
@@ -173,6 +184,7 @@ void Server::SendPacket(const char *dumpname, int sock) {
 		perror("fopen");
 		return;
 	}
+
 	strcpy((char *)response.buffer, dumpname);
 	/* Отправка ответа на клиент. */
 	response.flag = ProtoFlags::MT_SYNC;
@@ -192,11 +204,13 @@ void Server::FetchDB(const char *delta_file, int sock) {
 
 	int bytes_received;
 	FILE *delta = fopen(delta_file, "w+");
-	while ((bytes_received =
-				recv(sock, buffer, sizeof(buffer), MSG_DONTWAIT)) != -1) {
-
+	while (1) {
+		usleep(500'000);
+		if ((bytes_received =
+				 recv(sock, buffer, sizeof(buffer), MSG_DONTWAIT)) == -1) {
+			break;
+		}
 		fwrite(buffer, sizeof(char), bytes_received, delta);
-		usleep(400);
 	}
 	fflush(delta);
 	fclose(delta);
@@ -208,6 +222,7 @@ void Server::FetchDB(const char *delta_file, int sock) {
 			printf("%s\n", buffer);
 		} catch (const char *ex) {
 			printf("[ERROR] %s\n", ex);
+			throw ex;
 		}
 		fflush(stdout);
 	}
