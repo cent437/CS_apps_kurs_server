@@ -6,7 +6,7 @@ message(STATUS "CMAKE: ${CMAKE_VERSION}")
 
 add_library(api SHARED src/api.cc)
 add_library(db SHARED src/db.cc)
-target_link_libraries(db mysqlclient)
+target_link_libraries(db sqlite3)
 
 add_executable(${PROJECT_NAME} src/main.cc)
 target_link_libraries(${PROJECT_NAME} api db)

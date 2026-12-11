@@ -1,16 +1,14 @@
 #include <map>
-#include <mysql/mysql.h>
+#include <sqlite3.h>
 #include <string>
 class Database {
 	std::map<std::string, std::string> config;
 	char dump_path[0x400] = {0};
 	char users_path[0x400];
-	MYSQL *connector;
-	MYSQL_RES *result;
-	MYSQL_ROW *row;
+	sqlite3 *db;
 
   public:
-	Database(const char *config, char *username, char *passwd);
+	Database(const char *config);
 	~Database();
 
 	std::map<std::string, std::string> &GetConfig();

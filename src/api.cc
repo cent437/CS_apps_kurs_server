@@ -11,10 +11,10 @@
 #include <endian.h>
 #include <err.h>
 #include <netinet/in.h>
+
 #include <sys/select.h>
 #include <sys/socket.h>
 #include <unistd.h>
-
 Database *Server::db;
 char Server::db_conf[256] = {0};
 Server::Server(char *db_conf, uint16_t port, uint16_t user_capacity) {
@@ -27,12 +27,13 @@ Server::Server(char *db_conf, uint16_t port, uint16_t user_capacity) {
 			 sizeof(struct sockaddr_in))) == NULL) {
 		err(EXIT_FAILURE, "malloc");
 	}
-
+	db = new Database(db_conf);
 	this->addr->sin_family = AF_INET;
 	this->addr->sin_addr.s_addr = INADDR_ANY;
 	this->addr->sin_port = htons(port);
 	this->user_capacity = user_capacity;
 	int opt = 1;
+
 	strcpy(this->db_conf, db_conf);
 	/* Выделение памяти под пул клиентских сокетов. */
 	if ((this->client_sockets =
@@ -133,7 +134,7 @@ void Server::HandlePacket(Packet *p, int sock) {
 	switch (p->flag) {
 	case ProtoFlags::MT_SYNC:
 
-		db->SQL_DumpDB();
+		// db->SQL_DumpDB();
 		Server::SendPacket(db->Get_DB_Dump(), sock);
 		break;
 	case ProtoFlags::MT_CONNECT:
@@ -141,7 +142,7 @@ void Server::HandlePacket(Packet *p, int sock) {
 		username = strtok(p->buffer, "|");
 		passwd = strtok(NULL, "|");
 		try {
-			db = new Database(db_conf, username, passwd);
+
 		} catch (const char *ex) {
 			strcpy((char *)response.buffer, ex);
 			response.flag = ProtoFlags::MT_REFUSE;

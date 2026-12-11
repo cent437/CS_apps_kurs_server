@@ -4,16 +4,15 @@
 #include <cstdlib>
 #include <cstring>
 #include <err.h>
-#include <exception>
 #include <iostream>
 #include <map>
-#include <mysql/mysql.h>
+#include <sqlite3.h>
 #include <vector>
 std::map<std::string, std::string>& Database::GetConfig() {
 	return this->config;
 }
 
-Database::Database(const char *config, char *username, char *passwd) {
+Database::Database(const char *config) {
 	FILE *file_config;
 	std::vector<std::string> v;
 	if ((file_config = fopen(config, "r")) == NULL) {
@@ -32,25 +31,22 @@ Database::Database(const char *config, char *username, char *passwd) {
 		value = strtok(NULL, "=");
 		this->config[key] = value;
 	}
-	if ((this->connector = mysql_init(nullptr)) == nullptr) {
-		perror("mysql_init");
+	strcpy(this->dump_path, this->config["Database"].c_str());
+	if (sqlite3_open(this->config["Database"].c_str(), &this->db) !=
+		SQLITE_OK) {
+		fprintf(stderr, "sqlite3_open: %s", sqlite3_errmsg(this->db));
 		exit(EXIT_FAILURE);
-	}
-	if (mysql_real_connect(connector, this->config["Server"].c_str(), username,
-						   passwd, this->config["Database"].c_str(),
-						   atoi(this->config["Port"].c_str()), nullptr,
-						   0) == nullptr) {
-		perror("mysql_real_connect");
-
-		throw mysql_error(this->connector);
 	}
 	std::cout << "Successfully connected to the SQL server\n";
 }
 Database::~Database() {}
 
 void Database::SQL_Query(const char *query) {
-	if (mysql_query(this->connector, query)) {
-		throw mysql_error(this->connector);
+	char *error = nullptr;
+
+	if (sqlite3_exec(this->db, query, nullptr, nullptr, &error) != SQLITE_OK) {
+		throw error;
+		sqlite3_free(error);
 	}
 }
 char *Database::Get_DB_Dump() { return this->dump_path; }
