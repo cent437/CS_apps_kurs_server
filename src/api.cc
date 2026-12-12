@@ -128,6 +128,7 @@ void Server::HandlePacket(Packet *p, int sock) {
 
 	char time_str[64] = {0};
 	char namebuff[255] = {0};
+	char *username, *passwd, query[0x100] = {0};
 	Packet response = {0};
 
 	/* Парсинг полученного запроса. */
@@ -138,10 +139,40 @@ void Server::HandlePacket(Packet *p, int sock) {
 		Server::SendPacket(db->Get_DB_Dump(), sock);
 		break;
 	case ProtoFlags::MT_CONNECT:
-		char *username, *passwd;
+
 		username = strtok(p->buffer, "|");
 		passwd = strtok(NULL, "|");
+		if (passwd == NULL) {
+			passwd = "";
+		}
+		sprintf(query,
+				"SELECT `username`, `password` FROM users WHERE `username` = "
+				"\'%s\'",
+				username);
 		try {
+			/* Поиск пользователя в серверной базе данных. */
+			db->SQL_Query(query);
+
+			/* Получение результата SQL запроса. */
+			std::map<std::string, std::string> result = db->Get_QueryResult();
+
+			if (strcmp(result["username"].c_str(), username) == 0 &&
+				strcmp(result["password"].c_str(), passwd) != 0) {
+
+				/* Отправка пакета с отказом в аутентификации из-за
+				 * неправильного пароля. */
+				sprintf(response.buffer,
+						"Incorrect password for account: %s\nPlease try again.",
+						username);
+				response.flag = ProtoFlags::MT_REFUSE;
+				SendPacket(&response, sock);
+				break;
+
+			} else {
+				/*  Отправка пакета с одобрением аутентификации пользователя. */
+				sprintf(response.buffer, "Access approved for %s.", username);
+				response.flag = ProtoFlags::MT_CONNECT;
+			}
 
 		} catch (const char *ex) {
 			strcpy((char *)response.buffer, ex);
@@ -156,9 +187,6 @@ void Server::HandlePacket(Packet *p, int sock) {
 			delete db;
 			break;
 		}
-
-		strcpy((char *)response.buffer, "accept");
-		response.flag = ProtoFlags::MT_CONNECT;
 		SendPacket(&response, sock);
 		break;
 	case ProtoFlags::MT_PUSH:
@@ -171,7 +199,9 @@ void Server::HandlePacket(Packet *p, int sock) {
 			delete db;
 			break;
 		}
-
+	case ProtoFlags::MT_DISCONNECT:
+		response.flag = ProtoFlags::MT_DISCONNECT;
+		SendPacket(&response, sock);
 		break;
 	}
 }

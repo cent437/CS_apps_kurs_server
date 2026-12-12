@@ -5,7 +5,8 @@ enum class ProtoFlags : uint8_t {
 	MT_CONNECT = 0x01,
 	MT_REFUSE = 0x02,
 	MT_SYNC = 0x03,
-	MT_PUSH = 0x04
+	MT_PUSH = 0x04,
+	MT_DISCONNECT = 0x05
 };
 /* Протокольный пакет. */
 typedef struct Packet {

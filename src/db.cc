@@ -7,6 +7,7 @@
 #include <iostream>
 #include <map>
 #include <sqlite3.h>
+#include <utility>
 #include <vector>
 std::map<std::string, std::string>& Database::GetConfig() {
 	return this->config;
@@ -40,11 +41,25 @@ Database::Database(const char *config) {
 	std::cout << "Successfully connected to the SQL server\n";
 }
 Database::~Database() {}
+int Database::Callback(void *data, int argc, char **argv, char **azColName) {
+	Database *self = static_cast<Database *>(data);
+	for (int i = 0; i < argc; i++) {
+		std::cout << azColName[i] << " = " << (argv[i] ? argv[i] : "NULL")
+				  << " | ";
+		self->query_result[azColName[i]] = (char *)(argv[i] ? argv[i] : "NULL");
+	}
+	std::cout << "\n";
+	return 0; // Возврат ненулевого значения прервет выполнение запроса
+}
+std::map<std::string, std::string> &Database::Get_QueryResult() {
+	return this->query_result;
+}
 
 void Database::SQL_Query(const char *query) {
 	char *error = nullptr;
 
-	if (sqlite3_exec(this->db, query, nullptr, nullptr, &error) != SQLITE_OK) {
+	if (sqlite3_exec(this->db, query, &Database::Callback, this, &error) !=
+		SQLITE_OK) {
 		throw error;
 		sqlite3_free(error);
 	}
