@@ -3,7 +3,6 @@
 #include <asm-generic/socket.h>
 #include <bits/types/struct_timeval.h>
 #include <cstddef>
-#include <cstdint>
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>

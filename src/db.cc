@@ -5,11 +5,8 @@
 #include <cstring>
 #include <err.h>
 #include <iostream>
-#include <map>
-#include <sqlite3.h>
-#include <utility>
 #include <vector>
-std::map<std::string, std::string>& Database::GetConfig() {
+std::map<std::string, std::string> &Database::GetConfig() {
 	return this->config;
 }
 
