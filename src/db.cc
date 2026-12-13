@@ -40,7 +40,6 @@ Database::Database(const char *config) {
 	}
 	std::cout << "Successfully connected to the SQL server\n";
 }
-Database::~Database() {}
 int Database::Callback(void *data, int argc, char **argv, char **azColName) {
 	Database *self = static_cast<Database *>(data);
 	for (int i = 0; i < argc; i++) {
@@ -66,23 +65,3 @@ void Database::SQL_Query(const char *query) {
 }
 char *Database::Get_DB_Dump() { return this->dump_path; }
 char *Database::Get_Users_Dump() { return this->users_path; }
-void get_formatted_time(char *time_str) {
-
-	time_t now = time(NULL);
-	struct tm *t = localtime(&now);
-	sprintf(time_str, "%04d%02d%02d_%02d%02d%02d", t->tm_year + 1900,
-			t->tm_mon + 1, t->tm_mday, t->tm_hour, t->tm_min, t->tm_sec);
-}
-void Database::SQL_DumpDB() {
-	char cmd[0x1000] = {0};
-	char time_str[64] = {0};
-	get_formatted_time(time_str);
-	sprintf(this->dump_path, "%s_%s.sql", config["Database"].c_str(), time_str);
-	sprintf(this->users_path, "%s_users_%s.sql", config["Database"].c_str(),
-			time_str);
-	sprintf((char *)cmd, "./dump_db.sh %s %s %s %s > %s",
-			config["Server"].c_str(), config["Uid"].c_str(),
-			config["Pwd"].c_str(), config["Database"].c_str(), this->dump_path);
-	std::system(cmd);
-}
-
