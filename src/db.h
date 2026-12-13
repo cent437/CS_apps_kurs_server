@@ -10,11 +10,8 @@ class Database {
 
   public:
 	Database(const char *config);
-	~Database();
-
 	std::map<std::string, std::string> &GetConfig();
 	void SQL_Query(const char *query);
-	void SQL_DumpDB();
 	std::map<std::string, std::string> &Get_QueryResult();
 	static int Callback(void *data, int argc, char **argv, char **azColName);
 	char *Get_DB_Dump();
