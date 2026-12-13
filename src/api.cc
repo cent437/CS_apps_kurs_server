@@ -15,6 +15,8 @@
 #include <sys/socket.h>
 #include <unistd.h>
 Database *Server::db;
+Packet Server::request = {0};
+Packet Server::response = {0};
 char Server::db_conf[256] = {0};
 Server::Server(char *db_conf, uint16_t port, uint16_t user_capacity) {
 
@@ -60,7 +62,6 @@ void Server::Start() {
 
 	/* Дескрипторы сокетов. */
 	fd_set readfds;
-	Packet request = {0}, answer = {0};
 
 	/* Структура IP-адреса подключенного клиента. */
 	struct sockaddr_in *remote_ip = NULL;
@@ -103,7 +104,6 @@ void Server::Start() {
 		for (size_t i = 0; i < user_capacity; ++i) {
 			int sd = client_sockets[i];
 			if (sd > 0 && FD_ISSET(sd, &readfds)) {
-				Packet response = {0};
 				Server::bytes_received = recv(sd, &request, sizeof(Packet), 0);
 				printf("Message from %s:%u -> %s\n", ip_str,
 					   ntohs(remote_ip->sin_port), request.buffer);
@@ -116,7 +116,7 @@ void Server::Start() {
 			}
 		}
 		memset(&request, 0, sizeof(Packet));
-		memset(&answer, 0, sizeof(Packet));
+		memset(&response, 0, sizeof(Packet));
 	}
 	close(this->listen_sock);
 	free(this->addr);
@@ -127,13 +127,11 @@ void Server::HandlePacket(Packet *p, int sock) {
 	char time_str[64] = {0};
 	char namebuff[255] = {0};
 	char *username, *passwd, query[0x100] = {0};
-	Packet response = {0};
 
 	/* Парсинг полученного запроса. */
 	switch (p->flag) {
 	case ProtoFlags::MT_SYNC:
 
-		// db->SQL_DumpDB();
 		Server::SendPacket(db->Get_DB_Dump(), sock);
 		break;
 	case ProtoFlags::MT_CONNECT:

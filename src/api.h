@@ -31,6 +31,7 @@ class Server {
 	static void FetchDB(const char *delta_file, int sock);
 
   private:
+	static Packet request, response;
 	static char db_conf[256];
 	struct sockaddr_in *addr = nullptr;
 	static Database *db;
