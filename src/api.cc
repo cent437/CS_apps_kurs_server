@@ -152,12 +152,16 @@ void Server::HandlePacket(Packet *p, int sock) {
 		try {
 			/* Поиск пользователя в серверной базе данных. */
 			db->SQL_Query(query);
-
-			/* Получение результата SQL запроса. */
-			std::map<std::string, std::string> result = db->Get_QueryResult();
-
-			if (strcmp(result["username"].c_str(), username) == 0 &&
-				strcmp(result["password"].c_str(), passwd) != 0) {
+			if (strcmp(db->Get_QueryResult()["username"].c_str(), username) !=
+				0) {
+				/* Отправка пакета с отказом в аутентификации из-за
+				 * несуществующего в базе пользователя. */
+				sprintf(response.buffer, "Unknown account: %s", username);
+				response.flag = ProtoFlags::MT_REFUSE;
+				SendPacket(&response, sock);
+				break;
+			} else if (strcmp(db->Get_QueryResult()["password"].c_str(),
+							  passwd) != 0) {
 
 				/* Отправка пакета с отказом в аутентификации из-за
 				 * неправильного пароля. */
@@ -173,6 +177,7 @@ void Server::HandlePacket(Packet *p, int sock) {
 				sprintf(response.buffer, "Access approved for %s.", username);
 				response.flag = ProtoFlags::MT_CONNECT;
 			}
+			db->Get_QueryResult().clear();
 
 		} catch (const char *ex) {
 			strcpy((char *)response.buffer, ex);
