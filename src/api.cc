@@ -122,7 +122,6 @@ void Server::Start() {
 	free(this->addr);
 	free(this->client_sockets);
 }
-void Server::HandleException(char *ex) {}
 void Server::HandlePacket(Packet *p, int sock) {
 
 	char time_str[64] = {0};

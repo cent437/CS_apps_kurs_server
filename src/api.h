@@ -27,7 +27,6 @@ class Server {
 	static void SendPacket(const char *dumpname, int sock);
 	/* Обработка полученного пакета. */
 	static void HandlePacket(Packet *p, int sock);
-	static void HandleException(char *ex);
 	/* Получение истории изменений на клиентской БД. */
 	static void FetchDB(const char *delta_file, int sock);
 
