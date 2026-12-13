@@ -35,7 +35,6 @@ class Server {
 	static char db_conf[256];
 	struct sockaddr_in *addr = nullptr;
 	static Database *db;
-	int8_t *buffer = nullptr;
 	int32_t listen_sock = 0, *client_sockets = nullptr;
 	uint16_t user_capacity = 0;
 	int bytes_received, bytes_sent;
